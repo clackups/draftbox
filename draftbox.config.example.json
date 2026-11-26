@@ -9,6 +9,7 @@
   "sessionSecret": "set DRAFTBOX_SESSION_SECRET instead (at least 32 characters)",
   "encryptionKey": "set DRAFTBOX_ENCRYPTION_KEY instead (at least 32 characters)",
   "adminApiKeys": [],
+  "corsOrigins": ["*"],
 
   "registration": {
     "open": false,

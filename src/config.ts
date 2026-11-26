@@ -70,6 +70,10 @@ export interface Config {
 
   // Bearer keys accepted by the administrative API (/api/admin/...).
   adminApiKeys: string[];
+  // Origins of web clients allowed to call Git smart HTTP and the public
+  // JSON API across domains (CORS), e.g. "https://app.example.com";
+  // ["*"] allows any origin, [] disables CORS.
+  corsOrigins: string[];
 
   // Outgoing email (contact address verification).
   mail: MailConfig;
@@ -105,6 +109,7 @@ const DEFAULTS: Config = {
   oauth: {},
   admins: { emails: [] },
   adminApiKeys: [],
+  corsOrigins: ['*'],
   mail: { transport: 'log', from: 'Draftbox <noreply@localhost>' },
   defaultLanguage: 'en',
   sessionMaxAgeDays: 30,
@@ -144,6 +149,10 @@ export function finalizeConfig(partial: Partial<Config>, env: Record<string, str
     throw new Error('staticCacheSeconds must be a non-negative number');
   }
   cfg.staticCacheSeconds = Math.floor(cfg.staticCacheSeconds);
+  if (!Array.isArray(cfg.corsOrigins) || !cfg.corsOrigins.every((o) => typeof o === 'string')) {
+    throw new Error('corsOrigins must be a list of origins');
+  }
+  cfg.corsOrigins = cfg.corsOrigins.map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
   for (const key of ['storageQuotaMb', 'timeLimitDays'] as const) {
     const v = cfg.limits[key];
     if (v !== null && !(Number.isFinite(v) && v > 0)) throw new Error(`limits.${key} must be a positive number or null`);

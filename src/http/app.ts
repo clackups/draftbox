@@ -21,6 +21,7 @@ import { registerRepoRoutes } from './web-repo.ts';
 import { registerApiRoutes } from './api.ts';
 import { registerGitRoutes, isGitRequestPath } from './git.ts';
 import { registerStaticRoutes } from './static.ts';
+import { registerCors } from './cors.ts';
 
 export interface Services {
   ctx: Context;
@@ -130,7 +131,8 @@ export function createApp(svc: Services): Hono<AppEnv> {
   });
 
   // Git smart HTTP and the JSON API carry their own authentication and
-  // never rely on cookies.
+  // never rely on cookies, so web clients on other domains may use them.
+  registerCors(app, cfg.corsOrigins);
   registerGitRoutes(app, svc);
   registerApiRoutes(app, svc);
   registerStaticRoutes(app, svc);

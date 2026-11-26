@@ -85,6 +85,15 @@ rate limiting sees client addresses. Draftbox then uses the last
 address in `X-Forwarded-For`, so exactly one proxy must sit in front of
 it and that proxy must append the client address to the header.
 
+`corsOrigins` lists the origins of web clients on other domains that
+may call Git smart HTTP and the one-time password exchange API, such as
+`["https://app.example.com"]`. The default `["*"]` allows any origin;
+`[]` turns CORS off. These interfaces authenticate with tokens sent in
+the `Authorization` header, never with cookies, so cross-origin access
+gives a page nothing it could not do with its own token. The
+administrative API never sends CORS headers: its keys must stay on
+servers.
+
 `staticCacheSeconds` (default 60) sets how long browsers may cache
 static files such as `app.js` and `app.css`.
 
