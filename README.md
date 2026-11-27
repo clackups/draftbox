@@ -13,7 +13,8 @@ Features
   pre-registration through the admin API, in any combination.
 * Repositories, private by default, with a clear explanation of what
   "public" means. Public repositories can be browsed and cloned without
-  an account.
+  an account. Who may make repositories public is configurable: every
+  account, accounts approved by an administrator, or nobody.
 * In-browser file editor with Markdown preview, file upload, rename and
   delete, version history with changes, and tags. Fountain screenplays
   (`.fountain`) are shown and previewed in screenplay format. Advanced mode adds
@@ -35,7 +36,8 @@ Features
   refused unless the token was granted that permission (advanced mode).
   The checks run in a Git `update` hook that Draftbox writes to
   `<dataDir>/hooks`, so the data directory must allow executing files.
-* Administration: block, unblock and delete users; invitation links;
+* Administration: block, unblock and delete users; approve accounts to
+  make repositories public; invitation links;
   pre-registrations; branding (name, colors, logo, theme, custom CSS).
 * Web interface in English, Ukrainian and German, remembered per user.
 
@@ -106,6 +108,19 @@ but new commits through the web editor or `git push` are refused.
 Administrator accounts (addresses in `admins.emails`) are never
 limited.
 
+`publicRepos` sets who may make repositories public:
+
+* `"admin-approved"` (default): accounts that an administrator approved
+  (in the user list of the administration pages, or through the admin
+  API), and the administrator accounts;
+* `"allowed"`: every account;
+* `"disabled"`: nobody, including administrators.
+
+On start, Draftbox makes every public repository private whose owner
+the policy does not allow public repositories (and logs which ones), so
+a stricter policy takes effect at the next restart. Withdrawing an
+account's approval makes its public repositories private at once.
+
 OAuth providers
 ---------------
 
@@ -155,8 +170,9 @@ Administrative API, authenticated with one of `adminApiKeys`
 | GET    | /api/v1/admin/preregistrations/{email} | pre-registration and account status |
 | DELETE | /api/v1/admin/preregistrations/{email} | withdraw a pre-registration |
 | POST   | /api/v1/admin/invitations | create an invitation link (`note`, `expiresDays`, `storageQuotaMb`, `timeLimitDays`) |
-| GET    | /api/v1/admin/users/{email} | account, its limits and storage use |
+| GET    | /api/v1/admin/users/{email} | account, its limits and storage use, and `publicRepos` (`approved`, and `allowed` under the current policy) |
 | PATCH  | /api/v1/admin/users/{email}/limits | change an account's limits (`storageQuotaMb`, `writableUntil`) |
+| PATCH  | /api/v1/admin/users/{email}/public-repos | approve the account to make repositories public (`{"approved": true}`) or withdraw the approval (`false`, makes its public repositories private) |
 
 `storageQuotaMb` and `timeLimitDays` (counted from registration) set the
 limits of the account created with the pre-registration or invitation;

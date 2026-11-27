@@ -25,6 +25,14 @@
 //   PATCH  /api/v1/admin/users/:email/limits         {"storageQuotaMb": 500,
 //                                                    "writableUntil": "2027-06-30"}
 //
+//   PATCH  /api/v1/admin/users/:email/public-repos   {"approved": true}
+//
+//   The account's "publicRepos" tells whether an administrator approved it
+//   to make repositories public ("approved"; used by the public repository
+//   policy "admin-approved") and whether the policy lets it do so now
+//   ("allowed"). Withdrawing the approval makes the account's public
+//   repositories private.
+//
 //   In a limits change, an absent field stays unchanged, "default" returns
 //   to the configured default and null (or 0 for the quota) means
 //   unlimited. writableUntil is a date (writable through that day, UTC)
@@ -41,6 +49,7 @@ import { safeEqual } from '../util/crypto.ts';
 import { tokenPermissions } from '../services/tokens.ts';
 import { parseLimitGrant, parseQuotaUpdate, parseUntilUpdate } from '../services/limits.ts';
 import type { User } from '../db/models.ts';
+import { publishBlockedBy } from '../services/public-repos.ts';
 
 // Fixed-window limiter for the one-time password endpoint: 8-digit
 // passwords must not be guessable by brute force. Only failed attempts
@@ -229,6 +238,10 @@ export function registerApiRoutes(app: Hono<AppEnv>, svc: Services): void {
           ...(user.writableUntil !== undefined ? { writableUntil: user.writableUntil } : {}),
         },
       },
+      publicRepos: {
+        approved: user.publicReposApproved === true,
+        allowed: publishBlockedBy(svc.ctx.config, user) === null,
+      },
     };
   };
 
@@ -246,6 +259,17 @@ export function registerApiRoutes(app: Hono<AppEnv>, svc: Services): void {
       storageQuotaMb: parseQuotaUpdate(body.storageQuotaMb),
       writableUntil: parseUntilUpdate(body.writableUntil),
     }, 'api');
+    return c.json(await userJson(updated));
+  });
+
+  app.patch('/api/v1/admin/users/:email/public-repos', async (c) => {
+    const user = await svc.users.getByEmail(c.req.param('email'));
+    if (!user) return c.json({ error: 'not_found' }, 404);
+    const body = await jsonBody(c);
+    // JSON booleans, or "true"/"false" from a form.
+    const approved = body.approved === true || body.approved === 'true' ? true : body.approved === false || body.approved === 'false' ? false : null;
+    if (approved === null) return c.json({ error: 'invalid_approved' }, 400);
+    const updated = await svc.users.setPublicReposApproved(user.id, approved, 'api');
     return c.json(await userJson(updated));
   });
 

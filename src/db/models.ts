@@ -152,6 +152,9 @@ export interface User {
   // null: unlimited.
   storageQuotaMb?: number | null;
   writableUntil?: string | null;
+  // An administrator allowed the account to make repositories public
+  // (public repository policy 'admin-approved'). Absent means no.
+  publicReposApproved?: boolean;
 }
 
 export function contactEmailOf(user: User): string {

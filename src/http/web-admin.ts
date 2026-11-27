@@ -49,15 +49,20 @@ function usersPage(page: Page, svc: Services, users: Array<{ user: User; repos: 
   const reg = svc.ctx.config.registration;
   const modes = [reg.open && t('admin.reg_open'), reg.invitations && t('admin.reg_invitations'), reg.preregistration && t('admin.reg_preregistration')]
     .filter(Boolean).join(', ') || t('admin.reg_closed');
+  const policy = svc.ctx.config.publicRepos;
+  const approvals = policy === 'admin-approved';
   return layout(page, t('admin.users'), html`${adminNav(page, '/admin/users')}
 <p class="muted">${t('admin.registration_modes', { modes })}</p>
+<p class="muted">${t('admin.public_policy_' + policy)}</p>
 <section class="card"><div class="table-wrap"><table class="users">
-<thead><tr><th>${t('field.email')}</th><th>${t('field.handle')}</th><th>${t('field.name')}</th><th>${t('admin.registered')}</th><th>${t('admin.repos')}</th><th>${t('admin.storage')}</th><th>${t('admin.writable_until')}</th><th>${t('admin.status')}</th><th></th></tr></thead>
+<thead><tr><th>${t('field.email')}</th><th>${t('field.handle')}</th><th>${t('field.name')}</th><th>${t('admin.registered')}</th><th>${t('admin.repos')}</th><th>${t('admin.storage')}</th><th>${t('admin.writable_until')}</th>${approvals ? html`<th>${t('admin.public_repos')}</th>` : ''}<th>${t('admin.status')}</th><th></th></tr></thead>
 <tbody>${users.map(({ user: u, repos, limits }) => html`<tr class="${u.blocked ? 'blocked' : ''}">
   <td>${u.email}</td><td><a href="/${u.handle}">${u.handle}</a></td><td>${u.name}</td>
   <td>${localTime(page, u.createdAt, 'date')}</td><td>${repos}</td>
   <td class="${limits.blockedBy === 'quota_exceeded' ? 'text-danger' : ''}">${storageUsage(page, limits)}</td>
   <td class="${limits.blockedBy === 'time_limit_expired' ? 'text-danger' : ''}">${limits.writableUntil ? localTime(page, limits.writableUntil, 'date') : t('admin.unlimited')}</td>
+  ${approvals ? html`<td>${limits.admin ? t('admin.public_admin') : html`<form method="post" action="/admin/users/${u.id}/${u.publicReposApproved ? 'withdraw-public' : 'approve-public'}" class="inline"${u.publicReposApproved ? html` data-confirm="${t('admin.public_withdraw_confirm', { email: u.email })}"` : ''}>${csrfField(page)}
+      ${u.publicReposApproved ? html`<span class="badge">${t('admin.public_approved')}</span> ` : ''}<button class="btn btn-small btn-secondary">${u.publicReposApproved ? t('admin.public_withdraw') : t('admin.public_approve')}</button></form>`}</td>` : ''}
   <td>${u.blocked ? html`<span class="badge badge-warn">${t('admin.blocked')}</span>` : html`<span class="badge">${t('admin.active')}</span>`}</td>
   <td class="actions"><a href="/admin/users/${u.id}/limits" class="btn btn-small btn-secondary">${t('admin.edit_limits')}</a>
     ${u.id === page.user?.id ? html`<span class="muted">${t('admin.you')}</span>` : html`
@@ -283,6 +288,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, svc: Services): void {
     if (action === 'block' || action === 'unblock') {
       await svc.users.setBlocked(id, action === 'block', admin.email);
       setFlash(c, 'ok', action === 'block' ? 'user_blocked' : 'user_unblocked');
+    } else if ((action === 'approve-public' || action === 'withdraw-public') && svc.ctx.config.publicRepos === 'admin-approved') {
+      await svc.users.setPublicReposApproved(id, action === 'approve-public', admin.email);
+      setFlash(c, 'ok', action === 'approve-public' ? 'public_approved' : 'public_withdrawn');
     } else if (action === 'delete') {
       await svc.users.delete(id, admin.email);
       setFlash(c, 'ok', 'user_deleted');

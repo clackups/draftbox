@@ -10,6 +10,7 @@ import { randomId, randomSecret, sha256hex } from '../util/crypto.ts';
 import { isSupportedLanguage, translator } from '../i18n/index.ts';
 import { limitsForNewUser } from './limits.ts';
 import { deleteUserTokens } from './tokens.ts';
+import { privatizeDisallowed } from './public-repos.ts';
 
 // Handles that would collide with top-level web routes.
 // First path segments of the site's own pages; test/web.test.ts checks
@@ -392,6 +393,21 @@ export class UserService {
         delete user.blockedAt;
       }
       tx.put(`users/${user.id}.json`, user);
+      return user;
+    });
+  }
+
+  // Approves or withdraws the account's permission to make repositories
+  // public (policy 'admin-approved'). Withdrawing it makes the account's
+  // public repositories private unless the policy still allows them.
+  async setPublicReposApproved(userId: string, approved: boolean, actor: string): Promise<User> {
+    return this.store.transact(`${approved ? 'Approve' : 'Withdraw'} public repositories of user ${userId} by ${actor}`, async (tx) => {
+      const user = await tx.get<User>(`users/${userId}.json`);
+      if (!user) throw new ServiceError('not_found', 404);
+      if (approved) user.publicReposApproved = true;
+      else delete user.publicReposApproved;
+      tx.put(`users/${user.id}.json`, user);
+      if (!approved) await privatizeDisallowed(tx, this.ctx.config, user.id);
       return user;
     });
   }

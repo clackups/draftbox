@@ -9,6 +9,7 @@ import type { CommitInfo, GitRepo, RefInfo, TreeChanges, TreeEntry } from '../gi
 import { PathConflictError, RefConflictError, isGitDirName } from '../git/types.ts';
 import { randomId } from '../util/crypto.ts';
 import { deleteUserTokens } from './tokens.ts';
+import { publishBlockedBy } from './public-repos.ts';
 
 export const REPO_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 export const DEFAULT_BRANCH = 'main';
@@ -45,6 +46,13 @@ export class RepoService {
 
   private get store() {
     return this.ctx.store;
+  }
+
+  // Throws when the public repository policy does not let the user make
+  // repositories public.
+  assertMayPublish(owner: User): void {
+    const block = publishBlockedBy(this.ctx.config, owner);
+    if (block) throw new ServiceError(block);
   }
 
   async getById(id: string): Promise<Repo | null> {
@@ -89,6 +97,7 @@ export class RepoService {
   async create(owner: User, opts: { name: string; description: string; visibility: Visibility }): Promise<Repo> {
     const name = opts.name.trim();
     if (!validRepoName(name)) throw new ServiceError('invalid_repo_name');
+    if (opts.visibility === 'public') this.assertMayPublish(owner);
     const id = randomId();
     const repo: Repo = {
       id,
@@ -128,6 +137,11 @@ export class RepoService {
       }
       if (patch.description !== undefined) cur.description = patch.description.trim().slice(0, 500);
       if (patch.visibility !== undefined) cur.visibility = patch.visibility === 'public' ? 'public' : 'private';
+      if (cur.visibility === 'public') {
+        const owner = await tx.get<User>(`users/${cur.ownerId}.json`);
+        if (!owner) throw new ServiceError('not_found', 404);
+        this.assertMayPublish(owner);
+      }
       tx.put(`repos/${cur.id}.json`, cur);
       indexVisibility(tx, cur);
       return cur;

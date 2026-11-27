@@ -4,6 +4,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { PUBLIC_REPO_POLICIES, type PublicRepoPolicy } from './services/public-repos.ts';
 
 export interface OAuthClientConfig {
   clientId: string;
@@ -62,6 +63,12 @@ export interface Config {
     dev?: { enabled: boolean };
   };
 
+  // Who may make repositories public: 'admin-approved' (accounts that an
+  // administrator approved, and the administrators), 'allowed' (every
+  // account) or 'disabled' (nobody). Public repositories that the policy
+  // does not allow are made private on start.
+  publicRepos: PublicRepoPolicy;
+
   // Administrator accounts. Every configured OAuth provider is trusted to
   // assert the email address, so an address here is enough.
   admins: {
@@ -107,6 +114,7 @@ const DEFAULTS: Config = {
   gitBinary: 'git',
   registration: { open: false, invitations: true, preregistration: true },
   oauth: {},
+  publicRepos: 'admin-approved',
   admins: { emails: [] },
   adminApiKeys: [],
   corsOrigins: ['*'],
@@ -151,6 +159,9 @@ export function finalizeConfig(partial: Partial<Config>, env: Record<string, str
   cfg.staticCacheSeconds = Math.floor(cfg.staticCacheSeconds);
   if (!Array.isArray(cfg.corsOrigins) || !cfg.corsOrigins.every((o) => typeof o === 'string')) {
     throw new Error('corsOrigins must be a list of origins');
+  }
+  if (!(PUBLIC_REPO_POLICIES as readonly unknown[]).includes(cfg.publicRepos)) {
+    throw new Error(`publicRepos must be one of ${PUBLIC_REPO_POLICIES.join(', ')}`);
   }
   cfg.corsOrigins = cfg.corsOrigins.map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
   for (const key of ['storageQuotaMb', 'timeLimitDays'] as const) {

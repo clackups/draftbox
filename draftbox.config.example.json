@@ -17,6 +17,8 @@
     "preregistration": true
   },
 
+  "publicRepos": "admin-approved",
+
   "oauth": {
     "google": { "clientId": "....apps.googleusercontent.com", "clientSecret": "..." },
     "github": { "clientId": "...", "clientSecret": "..." },

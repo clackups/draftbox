@@ -31,6 +31,9 @@ export async function setup(overrides: Partial<Config> = {}): Promise<TestEnv> {
     admins: { emails: [ADMIN_EMAIL] },
     adminApiKeys: [ADMIN_API_KEY],
     registration: { open: false, invitations: true, preregistration: true },
+    // Most tests publish repositories of plain accounts; the policy has
+    // its own tests.
+    publicRepos: 'allowed',
     ...overrides,
   });
   const mailer = new MemoryMailer();

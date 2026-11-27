@@ -3,6 +3,7 @@ import { type AppEnv, type Ctx, type Services, formFields, requireUser, setFlash
 import { ServiceError } from '../services/context.ts';
 import { DEFAULT_BRANCH, validFilePath } from '../services/repos.ts';
 import { isExpired } from '../services/tokens.ts';
+import { publishBlockedBy } from '../services/public-repos.ts';
 import { contactEmailOf, pdfPrefsOf, type Visibility } from '../db/models.ts';
 import { documentTitle } from '../util/doctitle.ts';
 import { isMarkdownPath, renderMarkdown, type LinkResolver } from '../util/markdown.ts';
@@ -165,22 +166,23 @@ export function registerRepoRoutes(app: Hono<AppEnv>, svc: Services): void {
   app.get('/privacy', (c) => c.html(privacyPage(c.var.page, svc.ctx.config.serviceName)));
 
   app.get('/new', (c) => {
-    requireUser(c);
-    return c.html(newRepoPage(c.var.page, { name: '', description: '', visibility: 'private' }));
+    const user = requireUser(c);
+    return c.html(newRepoPage(c.var.page, { name: '', description: '', visibility: 'private' }, publishBlockedBy(svc.ctx.config, user)));
   });
 
   app.post('/new', async (c) => {
     const user = requireUser(c);
     const f = await formFields(c);
     const values = { name: (f.name ?? '').trim(), description: f.description ?? '', visibility: (f.visibility === 'public' ? 'public' : 'private') as Visibility };
+    const publicBlockedBy = publishBlockedBy(svc.ctx.config, user);
     const { blockedBy } = await svc.limits.status(user);
-    if (blockedBy) return c.html(newRepoPage(c.var.page, values, blockedBy), 403);
+    if (blockedBy) return c.html(newRepoPage(c.var.page, values, publicBlockedBy, blockedBy), 403);
     try {
       const repo = await svc.limits.withWrite(user.id, () => svc.repos.create(user, values));
       setFlash(c, 'ok', 'repo_created');
       return c.redirect(urlPath(user.handle, repo.name));
     } catch (err) {
-      if (err instanceof ServiceError && err.status === 400) return c.html(newRepoPage(c.var.page, values, err.code), 400);
+      if (err instanceof ServiceError && err.status === 400) return c.html(newRepoPage(c.var.page, values, publicBlockedBy, err.code), 400);
       throw err;
     }
   });
@@ -552,7 +554,7 @@ export function registerRepoRoutes(app: Hono<AppEnv>, svc: Services): void {
     const now = Date.now();
     const tokens = (await svc.tokens.listForUser(rc.owner.id))
       .filter((tok) => !isExpired(tok, now) && (tok.repoId === null || tok.repoId === rc.repo.id));
-    return repoSettingsPage(rc, tokens, error);
+    return repoSettingsPage(rc, tokens, publishBlockedBy(svc.ctx.config, rc.owner), error);
   };
 
   app.get('/:owner/:repo/settings', async (c) => {

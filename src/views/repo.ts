@@ -6,6 +6,7 @@ import { html, raw, urlPath, type Html } from './html.ts';
 import { csrfField, layout, localTime, tHtml } from './layout.ts';
 import { DEFAULT_BRANCH } from '../services/repos.ts';
 import { landingText } from '../services/admin.ts';
+import type { PublishBlock } from '../services/public-repos.ts';
 import { renderMarkdown } from '../util/markdown.ts';
 import { tokenTable } from './tokens.ts';
 import { pdfFields } from './pdf.ts';
@@ -383,21 +384,24 @@ ${rows.map((r) => html`<tr>
 </table></div>`);
 }
 
-export function visibilityFields(page: Page, current: 'public' | 'private'): Html {
+// `publicBlockedBy`: why the user may not make the repository public
+// (error.<code>), or null if they may.
+export function visibilityFields(page: Page, current: 'public' | 'private', publicBlockedBy: PublishBlock | null): Html {
   const { t } = page;
+  const noPublic = publicBlockedBy !== null;
   return html`<fieldset class="visibility"><legend>${t('repo.visibility')}</legend>
-  <label class="check"><input type="radio" name="visibility" value="private" ${current === 'private' ? 'checked' : ''}>
+  <label class="check"><input type="radio" name="visibility" value="private" ${current === 'private' || noPublic ? 'checked' : ''}>
     <span><strong>${t('repo.private')}</strong><br><small class="muted">${t('repo.private_help')}</small></span></label>
-  <label class="check"><input type="radio" name="visibility" value="public" ${current === 'public' ? 'checked' : ''}>
+  <label class="check"><input type="radio" name="visibility" value="public" ${current === 'public' && !noPublic ? 'checked' : ''} ${noPublic ? 'disabled' : ''}>
     <span><strong>${t('repo.public')}</strong><br><small class="muted">${t('repo.public_help')}</small></span></label>
-  <p class="warning small">${t('repo.public_warning')}</p>
+  ${noPublic ? html`<p class="muted small">${t('error.' + publicBlockedBy)}</p>` : html`<p class="warning small">${t('repo.public_warning')}</p>`}
 </fieldset>`;
 }
 
 // `tokens` are the unexpired tokens of the owner that give access to
 // this repository: the ones limited to it and the ones for all
 // repositories.
-export function repoSettingsPage(rc: RepoCtx, tokens: AccessToken[], error?: string): string {
+export function repoSettingsPage(rc: RepoCtx, tokens: AccessToken[], publicBlockedBy: PublishBlock | null, error?: string): string {
   const { t } = rc.page;
   const repos = new Map([[rc.repo.id, rc.repo]]);
   return repoLayout(rc, 'settings', `${t('repo.tab_settings')} - ${rc.repo.name}`, html`
@@ -407,7 +411,7 @@ ${error ? html`<p class="flash flash-error">${t('error.' + error)}</p>` : ''}
   <label>${t('repo.name')}<input type="text" name="name" value="${rc.repo.name}" required class="mono">
     <small class="muted">${t('repo.rename_repo_help')}</small></label>
   <label>${t('repo.description')}<input type="text" name="description" value="${rc.repo.description}" maxlength="500"></label>
-  ${visibilityFields(rc.page, rc.repo.visibility)}
+  ${visibilityFields(rc.page, rc.repo.visibility, publicBlockedBy)}
   <div><button class="btn">${t('action.save')}</button></div>
 </form>
 <section class="card stack" id="tokens">
@@ -430,7 +434,7 @@ ${error ? html`<p class="flash flash-error">${t('error.' + error)}</p>` : ''}
 </section>`);
 }
 
-export function newRepoPage(page: Page, values: { name: string; description: string; visibility: 'public' | 'private' }, error?: string): string {
+export function newRepoPage(page: Page, values: { name: string; description: string; visibility: 'public' | 'private' }, publicBlockedBy: PublishBlock | null, error?: string): string {
   const { t } = page;
   return layout(page, t('nav.new_repo'), html`<h1>${t('nav.new_repo')}</h1>
 ${error ? html`<p class="flash flash-error">${t('error.' + error)}</p>` : ''}
@@ -439,7 +443,7 @@ ${error ? html`<p class="flash flash-error">${t('error.' + error)}</p>` : ''}
   <label>${t('repo.name')}<input type="text" name="name" value="${values.name}" required class="mono" pattern="[A-Za-z0-9_][A-Za-z0-9._\\-]{0,99}" autofocus>
     <small class="muted">${t('repo.name_help')}</small></label>
   <label>${t('repo.description')}<input type="text" name="description" value="${values.description}" maxlength="500"></label>
-  ${visibilityFields(page, values.visibility)}
+  ${visibilityFields(page, values.visibility, publicBlockedBy)}
   <div><button class="btn">${t('repo.create')}</button></div>
 </form>`);
 }
