@@ -663,8 +663,12 @@ test('privacy statement names the configured service and is linked in the footer
   assert.equal(page.res.status, 200);
   assert.match(page.text, /<h1>Privacy statement<\/h1>/);
   assert.match(page.text, new RegExp(`${env.config.serviceName} does not use, analyse, sell, publish or distribute your work`));
+  assert.match(page.text, /<h2>No legal guarantee<\/h2>/);
+  assert.match(page.text, /we cannot give any legal guarantee of privacy or security/);
   await anon.get('/lang/de?next=/privacy');
-  assert.match((await anon.get('/privacy')).text, /<h2>Ihre Werke geh/);
+  const de = (await anon.get('/privacy')).text;
+  assert.match(de, /<h2>Ihre Werke geh/);
+  assert.match(de, /<h2>Keine rechtliche Garantie<\/h2>/);
 });
 
 test('branding can be reset to the defaults', async () => {
